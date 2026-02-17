@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Apay</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --black: #0a0a0a;
+    --white: #ffffff;
+    --gray-100: #f5f5f5;
+    --gray-200: #e8e8e8;
+    --gray-400: #999999;
+    --gray-600: #555555;
+    --red: #e02020;
+    --red-dark: #b81818;
+    --radius: 16px;
+    --radius-sm: 10px;
+  }
+
+  body {
+    font-family: 'Noto Sans JP', sans-serif;
+    background: var(--gray-100);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+  }
+
+  .phone {
+    width: 390px;
+    height: 844px;
+    background: var(--white);
+    border-radius: 48px;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 40px 80px rgba(0,0,0,0.18), 0 0 0 1px rgba(0,0,0,0.08);
+  }
+
+  /* SCREENS */
+  .screen {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+    transform: translateX(30px);
+  }
+  .screen.active {
+    opacity: 1;
+    pointer-events: all;
+    transform: translateX(0);
+  }
+  .screen.exit {
+    opacity: 0;
+    transform: translateX(-30px);
+  }
+
+  /* STATUS BAR */
+  .status-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 28px 8px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--black);
+    flex-shrink: 0;
+  }
+  .status-time { font-family: 'DM Mono', monospace; font-size: 15px; font-weight: 500; }
+  .status-icons { display: flex; gap: 6px; align-items: center; }
+
+  /* HEADER */
+  .header {
+    display: flex;
+    align-items: center;
+    padding: 8px 24px 16px;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .header-title {
+    font-size: 17px;
+    font-weight: 700;
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    letter-spacing: -0.3px;
+  }
+  .back-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 15px;
+    color: var(--red);
+    font-family: 'Noto Sans JP', sans-serif;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 0;
+  }
+  .back-btn:hover { opacity: 0.7; }
+
+  /* ===== SCREEN 1: SCAN ===== */
+  #screen-scan {
+    background: var(--black);
+  }
+  #screen-scan .status-bar { color: var(--white); }
+  #screen-scan .header { padding-bottom: 0; }
+  #screen-scan .header-title { color: var(--white); }
+
+  .scan-logo {
+    text-align: center;
+    padding: 8px 0 20px;
+    color: var(--white);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 2px;
+  }
+
+  .camera-area {
+    flex: 1;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 24px;
+  }
+  .camera-bg {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #1a1a1a;
+    border-radius: 24px;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .camera-grid {
+    position: absolute;
+    inset: 0;
+    background-image: 
+      linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+    background-size: 30px 30px;
+  }
+  .scan-frame {
+    position: relative;
+    width: 220px;
+    height: 100px;
+  }
+  .scan-frame::before, .scan-frame::after,
+  .scan-frame > span::before, .scan-frame > span::after {
+    content: '';
+    position: absolute;
+    width: 28px;
+    height: 28px;
+    border-color: var(--white);
+    border-style: solid;
+  }
+  .scan-frame::before { top: 0; left: 0; border-width: 3px 0 0 3px; border-radius: 4px 0 0 0; }
+  .scan-frame::after  { top: 0; right: 0; border-width: 3px 3px 0 0; border-radius: 0 4px 0 0; }
+  .scan-frame > span::before { bottom: 0; left: 0; border-width: 0 0 3px 3px; border-radius: 0 0 0 4px; }
+  .scan-frame > span::after  { bottom: 0; right: 0; border-width: 0 3px 3px 0; border-radius: 0 0 4px 0; }
+
+  .scan-line {
+    position: absolute;
+    left: 4px; right: 4px;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--red), transparent);
+    animation: scanMove 2s ease-in-out infinite;
+    top: 4px;
+  }
+  @keyframes scanMove {
+    0%, 100% { top: 4px; }
+    50% { top: calc(100% - 6px); }
+  }
+
+  .barcode-icon {
+    width: 60px;
+    height: 50px;
+    display: flex;
+    gap: 3px;
+    align-items: stretch;
+    opacity: 0.25;
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+  }
+  .barcode-icon span {
+    flex: 1;
+    background: var(--white);
+    border-radius: 1px;
+  }
+  .barcode-icon span:nth-child(2) { flex: 2; }
+  .barcode-icon span:nth-child(4) { flex: 1.5; }
+
+  .scan-hint {
+    color: rgba(255,255,255,0.5);
+    text-align: center;
+    font-size: 13px;
+    padding: 20px 32px 12px;
+    line-height: 1.6;
+  }
+
+  .scan-btn {
+    margin: 8px 24px 40px;
+    background: var(--red);
+    color: var(--white);
+    border: none;
+    border-radius: var(--radius);
+    padding: 18px;
+    font-size: 16px;
+    font-weight: 700;
+    font-family: 'Noto Sans JP', sans-serif;
+    cursor: pointer;
+    letter-spacing: 0.5px;
+    transition: background 0.2s, transform 0.1s;
+  }
+  .scan-btn:active { background: var(--red-dark); transform: scale(0.98); }
+
+  /* ===== SCREEN 2: PAYMENT METHOD ===== */
+  .amount-card {
+    margin: 8px 24px 0;
+    background: var(--black);
+    border-radius: var(--radius);
+    padding: 24px;
+    color: var(--white);
+  }
+  .amount-label { font-size: 12px; color: rgba(255,255,255,0.5); margin-bottom: 6px; letter-spacing: 0.5px; }
+  .amount-value { font-size: 38px; font-weight: 700; letter-spacing: -1px; font-family: 'DM Mono', monospace; }
+  .amount-yen { font-size: 22px; margin-right: 2px; }
+  .amount-meta { font-size: 12px; color: rgba(255,255,255,0.4); margin-top: 8px; }
+
+  .coupon-bar {
+    margin: 12px 24px;
+    background: #fff8e1;
+    border: 1.5px solid #f5c518;
+    border-radius: var(--radius-sm);
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+  }
+  .coupon-left { display: flex; align-items: center; gap: 10px; }
+  .coupon-icon { font-size: 20px; }
+  .coupon-text { font-size: 13px; font-weight: 500; color: #7a6000; }
+  .coupon-sub { font-size: 11px; color: #a08000; }
+  .coupon-arrow { color: #a08000; font-size: 14px; }
+
+  .method-label {
+    padding: 8px 24px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--gray-400);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .method-list { padding: 0 24px; display: flex; flex-direction: column; gap: 10px; }
+  .method-item {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 18px;
+    border: 1.5px solid var(--gray-200);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    background: var(--white);
+  }
+  .method-item:hover { border-color: var(--black); }
+  .method-item.selected { border-color: var(--black); background: var(--gray-100); }
+  .method-icon {
+    width: 44px; height: 44px;
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px;
+    flex-shrink: 0;
+  }
+  .method-icon.paypay { background: #e01111; color: white; font-size: 11px; font-weight: 900; letter-spacing: -0.5px; }
+  .method-icon.credit { background: #1a1a2e; color: white; font-size: 18px; }
+  .method-icon.other { background: var(--gray-200); font-size: 18px; }
+  .method-name { font-size: 15px; font-weight: 500; }
+  .method-sub { font-size: 12px; color: var(--gray-400); margin-top: 1px; }
+  .method-check { margin-left: auto; color: var(--black); font-size: 18px; opacity: 0; transition: opacity 0.15s; }
+  .method-item.selected .method-check { opacity: 1; }
+
+  .pay-btn {
+    margin: 16px 24px 32px;
+    background: var(--red);
+    color: var(--white);
+    border: none;
+    border-radius: var(--radius);
+    padding: 18px;
+    font-size: 16px;
+    font-weight: 700;
+    font-family: 'Noto Sans JP', sans-serif;
+    cursor: pointer;
+    letter-spacing: 0.5px;
+    transition: background 0.2s, transform 0.1s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .pay-btn:active { background: var(--red-dark); transform: scale(0.98); }
+  .pay-btn:disabled { background: var(--gray-200); color: var(--gray-400); cursor: default; transform: none; }
+
+  /* ===== SCREEN 3: CONFIRM ===== */
+  .confirm-header-area {
+    padding: 12px 24px 20px;
+  }
+  .confirm-store { font-size: 13px; color: var(--gray-400); margin-bottom: 4px; }
+  .confirm-title { font-size: 22px; font-weight: 700; letter-spacing: -0.5px; }
+
+  .confirm-amount-box {
+    margin: 0 24px;
+    background: var(--black);
+    border-radius: var(--radius);
+    padding: 28px 24px;
+    color: var(--white);
+    text-align: center;
+  }
+  .confirm-amount-label { font-size: 13px; color: rgba(255,255,255,0.5); margin-bottom: 10px; }
+  .confirm-amount-num { font-size: 52px; font-weight: 700; font-family: 'DM Mono', monospace; letter-spacing: -2px; }
+  .confirm-amount-yen { font-size: 28px; margin-right: 4px; }
+  .confirm-discount { font-size: 13px; color: #f5c518; margin-top: 10px; }
+
+  .confirm-detail {
+    margin: 14px 24px 0;
+    border: 1.5px solid var(--gray-200);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+  }
+  .confirm-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 18px;
+    font-size: 14px;
+  }
+  .confirm-row + .confirm-row { border-top: 1px solid var(--gray-200); }
+  .confirm-row-label { color: var(--gray-600); }
+  .confirm-row-value { font-weight: 500; }
+  .confirm-row-value.method-badge {
+    background: var(--gray-100);
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 13px;
+  }
+
+  .confirm-pay-btn {
+    margin: 16px 24px 12px;
+    background: var(--red);
+    color: var(--white);
+    border: none;
+    border-radius: var(--radius);
+    padding: 20px;
+    font-size: 17px;
+    font-weight: 700;
+    font-family: 'Noto Sans JP', sans-serif;
+    cursor: pointer;
+    letter-spacing: 0.5px;
+    transition: background 0.2s, transform 0.1s;
+    width: calc(100% - 48px);
+  }
+  .confirm-pay-btn:active { background: var(--red-dark); transform: scale(0.98); }
+  .confirm-note { text-align: center; font-size: 11px; color: var(--gray-400); padding-bottom: 8px; }
+
+  /* ===== SCREEN 4: COMPLETE ===== */
+  #screen-complete {
+    background: var(--white);
+    align-items: center;
+    justify-content: center;
+  }
+  .complete-inner { display: flex; flex-direction: column; align-items: center; padding: 40px 32px; width: 100%; }
+
+  .complete-circle {
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    background: var(--black);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 28px;
+    animation: popIn 0.4s cubic-bezier(0.34,1.56,0.64,1) both;
+  }
+  @keyframes popIn {
+    from { transform: scale(0.5); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+  .complete-check {
+    color: var(--white);
+    font-size: 46px;
+    line-height: 1;
+    animation: checkDraw 0.3s 0.2s ease both;
+  }
+  @keyframes checkDraw {
+    from { opacity: 0; transform: scale(0.5) rotate(-10deg); }
+    to { opacity: 1; transform: scale(1) rotate(0); }
+  }
+
+  .complete-title { font-size: 26px; font-weight: 700; letter-spacing: -0.5px; margin-bottom: 8px; }
+  .complete-sub { font-size: 14px; color: var(--gray-400); margin-bottom: 36px; text-align: center; line-height: 1.6; }
+
+  .complete-receipt {
+    width: 100%;
+    background: var(--gray-100);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 32px;
+  }
+  .receipt-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+    padding: 6px 0;
+  }
+  .receipt-row-label { color: var(--gray-600); }
+  .receipt-row-value { font-weight: 500; font-family: 'DM Mono', monospace; }
+  .receipt-divider { border: none; border-top: 1px solid var(--gray-200); margin: 10px 0; }
+  .receipt-total { font-size: 16px; font-weight: 700; }
+
+  .complete-done-btn {
+    width: 100%;
+    background: var(--black);
+    color: var(--white);
+    border: none;
+    border-radius: var(--radius);
+    padding: 18px;
+    font-size: 16px;
+    font-weight: 700;
+    font-family: 'Noto Sans JP', sans-serif;
+    cursor: pointer;
+    transition: opacity 0.2s;
+  }
+  .complete-done-btn:hover { opacity: 0.85; }
+
+  /* COUPON BANNER */
+  .coupon-banner {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--white);
+    border-radius: 24px 24px 0 0;
+    padding: 28px 24px 40px;
+    z-index: 20;
+    box-shadow: 0 -8px 40px rgba(0,0,0,0.25);
+    transform: translateY(100%);
+    transition: transform 0.4s cubic-bezier(0.34,1.2,0.64,1);
+  }
+  .coupon-banner.show { transform: translateY(0); }
+  .coupon-banner-handle {
+    width: 40px; height: 4px;
+    background: var(--gray-200);
+    border-radius: 2px;
+    margin: 0 auto 20px;
+  }
+  .coupon-banner-icon { font-size: 36px; text-align: center; margin-bottom: 10px; }
+  .coupon-banner-title {
+    font-size: 18px; font-weight: 700; text-align: center;
+    margin-bottom: 6px; letter-spacing: -0.3px;
+  }
+  .coupon-banner-sub {
+    font-size: 13px; color: var(--gray-400); text-align: center;
+    margin-bottom: 20px; line-height: 1.6;
+  }
+  .coupon-banner-card {
+    background: #fff8e1; border: 1.5px solid #f5c518;
+    border-radius: var(--radius-sm); padding: 16px 18px;
+    display: flex; align-items: center; gap: 14px; margin-bottom: 16px;
+  }
+  .coupon-banner-card-icon { font-size: 28px; }
+  .coupon-banner-card-name { font-size: 15px; font-weight: 700; color: #7a6000; }
+  .coupon-banner-card-desc { font-size: 12px; color: #a08000; margin-top: 2px; }
+  .coupon-banner-btns { display: flex; gap: 10px; }
+  .coupon-banner-use {
+    flex: 1; background: var(--red); color: var(--white); border: none;
+    border-radius: var(--radius-sm); padding: 15px; font-size: 15px; font-weight: 700;
+    font-family: 'Noto Sans JP', sans-serif; cursor: pointer; transition: background 0.2s;
+  }
+  .coupon-banner-use:active { background: var(--red-dark); }
+  .coupon-banner-skip {
+    flex: 1; background: var(--gray-100); color: var(--gray-600); border: none;
+    border-radius: var(--radius-sm); padding: 15px; font-size: 15px; font-weight: 500;
+    font-family: 'Noto Sans JP', sans-serif; cursor: pointer; transition: background 0.2s;
+  }
+  .coupon-banner-skip:active { background: var(--gray-200); }
+  .coupon-banner-overlay {
+    position: absolute; inset: 0; background: rgba(0,0,0,0.45); z-index: 19;
+    opacity: 0; pointer-events: none; transition: opacity 0.3s; border-radius: 48px;
+  }
+  .coupon-banner-overlay.show { opacity: 1; pointer-events: all; }
+
+  /* LOADING OVERLAY */
+  .loading-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(255,255,255,0.92);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+    z-index: 10;
+    border-radius: 48px;
+  }
+  .loading-overlay.show { opacity: 1; pointer-events: all; }
+  .spinner {
+    width: 44px; height: 44px;
+    border: 3px solid var(--gray-200);
+    border-top-color: var(--red);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-size: 14px; color: var(--gray-600); font-weight: 500; }
+</style>
+</head>
+<body>
+
+<div class="phone">
+
+  <!-- SCREEN 1: SCAN -->
+  <div class="screen active" id="screen-scan">
+    <div class="status-bar">
+      <span class="status-time">9:41</span>
+      <div class="status-icons">
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="white"><rect x="0" y="3" width="3" height="9" rx="1"/><rect x="4.5" y="2" width="3" height="10" rx="1"/><rect x="9" y="0" width="3" height="12" rx="1"/><rect x="13.5" y="0" width="2.5" height="12" rx="1" opacity="0.4"/></svg>
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="white"><path d="M8 2C5.5 2 3.2 3 1.5 4.7L0 3.2C2.1 1.2 4.9 0 8 0s5.9 1.2 8 3.2L14.5 4.7C12.8 3 10.5 2 8 2z"/><path d="M8 6c-1.4 0-2.7.5-3.6 1.4L3 6c1.3-1.3 3-2 5-2s3.7.7 5 2l-1.4 1.4C10.7 6.5 9.4 6 8 6z"/><circle cx="8" cy="10" r="2"/></svg>
+        <svg width="25" height="12" viewBox="0 0 25 12" fill="white"><rect x="0" y="1" width="22" height="10" rx="2.5" stroke="white" stroke-width="1" fill="none"/><rect x="1.5" y="2.5" width="17" height="7" rx="1.5" fill="white"/><path d="M23 4v4a2 2 0 000-4z"/></svg>
+      </div>
+    </div>
+    <div class="header">
+      <div class="header-title" style="color:white;">Apay</div>
+    </div>
+    <div class="scan-logo">スキャンして支払う</div>
+    <div class="camera-area">
+      <div class="camera-bg">
+        <div class="camera-grid"></div>
+        <div class="scan-frame">
+          <span></span>
+          <div class="scan-line"></div>
+        </div>
+        <div class="barcode-icon">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+    </div>
+    <p class="scan-hint">伝票またはタブレットに表示された<br>バーコードをスキャンしてください</p>
+    <button class="scan-btn" onclick="showCouponBanner()">バーコードをスキャン（デモ）</button>
+  </div>
+
+  <!-- SCREEN 2: PAYMENT METHOD -->
+  <div class="screen" id="screen-method">
+    <div class="status-bar">
+      <span class="status-time">9:41</span>
+      <div class="status-icons">
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="black"><rect x="0" y="3" width="3" height="9" rx="1"/><rect x="4.5" y="2" width="3" height="10" rx="1"/><rect x="9" y="0" width="3" height="12" rx="1"/><rect x="13.5" y="0" width="2.5" height="12" rx="1" opacity="0.4"/></svg>
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="black"><path d="M8 2C5.5 2 3.2 3 1.5 4.7L0 3.2C2.1 1.2 4.9 0 8 0s5.9 1.2 8 3.2L14.5 4.7C12.8 3 10.5 2 8 2z"/><path d="M8 6c-1.4 0-2.7.5-3.6 1.4L3 6c1.3-1.3 3-2 5-2s3.7.7 5 2l-1.4 1.4C10.7 6.5 9.4 6 8 6z"/><circle cx="8" cy="10" r="2"/></svg>
+        <svg width="25" height="12" viewBox="0 0 25 12" fill="black"><rect x="0" y="1" width="22" height="10" rx="2.5" stroke="black" stroke-width="1" fill="none"/><rect x="1.5" y="2.5" width="17" height="7" rx="1.5" fill="black"/><path d="M23 4v4a2 2 0 000-4z"/></svg>
+      </div>
+    </div>
+    <div class="header">
+      <button class="back-btn" onclick="goTo('screen-scan')">‹ 戻る</button>
+      <div class="header-title">お支払い方法</div>
+    </div>
+
+    <div class="amount-card">
+      <div class="amount-label">お会計</div>
+      <div class="amount-value"><span class="amount-yen">¥</span>1,580</div>
+      <div class="amount-meta">テーブル No.5 ・ 本日のご利用</div>
+    </div>
+
+    <div class="coupon-bar" onclick="toggleCoupon(this)">
+      <div class="coupon-left">
+        <span class="coupon-icon">🎟</span>
+        <div>
+          <div class="coupon-text">クーポン：100円割引</div>
+          <div class="coupon-sub" id="coupon-sub">タップして適用する</div>
+        </div>
+      </div>
+      <span class="coupon-arrow" id="coupon-check">›</span>
+    </div>
+
+    <div class="method-label">支払い方法を選ぶ</div>
+    <div class="method-list">
+      <div class="method-item" onclick="selectMethod(this, 'PayPay')">
+        <div class="method-icon paypay">Pay<br>Pay</div>
+        <div>
+          <div class="method-name">PayPay</div>
+          <div class="method-sub">QRコードで支払い</div>
+        </div>
+        <span class="method-check">✓</span>
+      </div>
+      <div class="method-item" onclick="selectMethod(this, 'クレジットカード')">
+        <div class="method-icon credit">💳</div>
+        <div>
+          <div class="method-name">クレジットカード</div>
+          <div class="method-sub">Visa / Mastercard / JCB</div>
+        </div>
+        <span class="method-check">✓</span>
+      </div>
+      <div class="method-item" onclick="selectMethod(this, 'その他')">
+        <div class="method-icon other">＋</div>
+        <div>
+          <div class="method-name">その他</div>
+          <div class="method-sub">交通系IC・電子マネー</div>
+        </div>
+        <span class="method-check">✓</span>
+      </div>
+    </div>
+
+    <button class="pay-btn" id="pay-btn" disabled onclick="goToConfirm()">
+      支払い方法を選んでください
+    </button>
+  </div>
+
+  <!-- SCREEN 3: CONFIRM -->
+  <div class="screen" id="screen-confirm">
+    <div class="status-bar">
+      <span class="status-time">9:41</span>
+      <div class="status-icons">
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="black"><rect x="0" y="3" width="3" height="9" rx="1"/><rect x="4.5" y="2" width="3" height="10" rx="1"/><rect x="9" y="0" width="3" height="12" rx="1"/><rect x="13.5" y="0" width="2.5" height="12" rx="1" opacity="0.4"/></svg>
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="black"><path d="M8 2C5.5 2 3.2 3 1.5 4.7L0 3.2C2.1 1.2 4.9 0 8 0s5.9 1.2 8 3.2L14.5 4.7C12.8 3 10.5 2 8 2z"/><path d="M8 6c-1.4 0-2.7.5-3.6 1.4L3 6c1.3-1.3 3-2 5-2s3.7.7 5 2l-1.4 1.4C10.7 6.5 9.4 6 8 2z"/><circle cx="8" cy="10" r="2"/></svg>
+        <svg width="25" height="12" viewBox="0 0 25 12" fill="black"><rect x="0" y="1" width="22" height="10" rx="2.5" stroke="black" stroke-width="1" fill="none"/><rect x="1.5" y="2.5" width="17" height="7" rx="1.5" fill="black"/><path d="M23 4v4a2 2 0 000-4z"/></svg>
+      </div>
+    </div>
+    <div class="header">
+      <button class="back-btn" onclick="goTo('screen-method')">‹ 戻る</button>
+      <div class="header-title">お支払い確認</div>
+    </div>
+
+    <div class="confirm-header-area">
+      <div class="confirm-store">〇〇カフェ ・ テーブル No.5</div>
+      <div class="confirm-title">お支払い内容の確認</div>
+    </div>
+
+    <div class="confirm-amount-box">
+      <div class="confirm-amount-label">お支払い金額</div>
+      <div class="confirm-amount-num"><span class="confirm-amount-yen">¥</span><span id="confirm-total">1,580</span></div>
+      <div class="confirm-discount" id="confirm-discount" style="display:none">クーポン -¥100 適用済み</div>
+    </div>
+
+    <div class="confirm-detail">
+      <div class="confirm-row">
+        <span class="confirm-row-label">小計</span>
+        <span class="confirm-row-value">¥1,580</span>
+      </div>
+      <div class="confirm-row" id="coupon-row" style="display:none">
+        <span class="confirm-row-label">クーポン割引</span>
+        <span class="confirm-row-value" style="color:#a08000">-¥100</span>
+      </div>
+      <div class="confirm-row">
+        <span class="confirm-row-label">支払い方法</span>
+        <span class="confirm-row-value method-badge" id="confirm-method">—</span>
+      </div>
+    </div>
+
+    <button class="confirm-pay-btn" onclick="doPay()">この内容で支払う</button>
+    <p class="confirm-note">支払い後のキャンセルはできません</p>
+  </div>
+
+  <!-- SCREEN 4: COMPLETE -->
+  <div class="screen" id="screen-complete">
+    <div class="status-bar">
+      <span class="status-time">9:42</span>
+      <div class="status-icons">
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="black"><rect x="0" y="3" width="3" height="9" rx="1"/><rect x="4.5" y="2" width="3" height="10" rx="1"/><rect x="9" y="0" width="3" height="12" rx="1"/><rect x="13.5" y="0" width="2.5" height="12" rx="1" opacity="0.4"/></svg>
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="black"><path d="M8 2C5.5 2 3.2 3 1.5 4.7L0 3.2C2.1 1.2 4.9 0 8 0s5.9 1.2 8 3.2L14.5 4.7C12.8 3 10.5 2 8 2z"/><path d="M8 6c-1.4 0-2.7.5-3.6 1.4L3 6c1.3-1.3 3-2 5-2s3.7.7 5 2l-1.4 1.4C10.7 6.5 9.4 6 8 2z"/><circle cx="8" cy="10" r="2"/></svg>
+        <svg width="25" height="12" viewBox="0 0 25 12" fill="black"><rect x="0" y="1" width="22" height="10" rx="2.5" stroke="black" stroke-width="1" fill="none"/><rect x="1.5" y="2.5" width="17" height="7" rx="1.5" fill="black"/><path d="M23 4v4a2 2 0 000-4z"/></svg>
+      </div>
+    </div>
+    <div class="complete-inner">
+      <div class="complete-circle">
+        <span class="complete-check">✓</span>
+      </div>
+      <div class="complete-title">支払い完了！</div>
+      <div class="complete-sub">ありがとうございました。<br>またのご来店をお待ちしています。</div>
+
+      <div class="complete-receipt">
+        <div class="receipt-row">
+          <span class="receipt-row-label">店舗</span>
+          <span class="receipt-row-value">〇〇カフェ</span>
+        </div>
+        <div class="receipt-row">
+          <span class="receipt-row-label">テーブル</span>
+          <span class="receipt-row-value">No.5</span>
+        </div>
+        <div class="receipt-row">
+          <span class="receipt-row-label">支払い方法</span>
+          <span class="receipt-row-value" id="complete-method">—</span>
+        </div>
+        <hr class="receipt-divider">
+        <div class="receipt-row receipt-total">
+          <span class="receipt-row-label">合計</span>
+          <span class="receipt-row-value">¥<span id="complete-total">1,580</span></span>
+        </div>
+      </div>
+
+      <button class="complete-done-btn" onclick="goTo('screen-scan')">閉じる</button>
+    </div>
+  </div>
+
+  <!-- COUPON BANNER OVERLAY -->
+  <div class="coupon-banner-overlay" id="coupon-overlay" onclick="skipCoupon()"></div>
+  <div class="coupon-banner" id="coupon-banner">
+    <div class="coupon-banner-handle"></div>
+    <div class="coupon-banner-icon">🎟</div>
+    <div class="coupon-banner-title">使えるクーポンがあります！</div>
+    <div class="coupon-banner-sub">今回のお会計に適用できる<br>クーポンが1枚あります。</div>
+    <div class="coupon-banner-card">
+      <div class="coupon-banner-card-icon">🏷</div>
+      <div>
+        <div class="coupon-banner-card-name">100円割引クーポン</div>
+        <div class="coupon-banner-card-desc">本日限り・1回のみ利用可能</div>
+      </div>
+    </div>
+    <div class="coupon-banner-btns">
+      <button class="coupon-banner-use" onclick="useCoupon()">クーポンを使う</button>
+      <button class="coupon-banner-skip" onclick="skipCoupon()">使わない</button>
+    </div>
+  </div>
+
+  <!-- LOADING -->
+  <div class="loading-overlay" id="loading">
+    <div class="spinner"></div>
+    <div class="loading-text">決済処理中...</div>
+  </div>
+
+</div>
+
+<script>
+  let selectedMethod = null;
+  let couponApplied = false;
+
+  function goTo(id) {
+    document.querySelectorAll('.screen').forEach(s => {
+      s.classList.remove('active');
+      s.classList.remove('exit');
+    });
+    const target = document.getElementById(id);
+    target.classList.add('active');
+  }
+
+  function showCouponBanner() {
+    document.getElementById('coupon-banner').classList.add('show');
+    document.getElementById('coupon-overlay').classList.add('show');
+  }
+
+  function hideCouponBanner() {
+    document.getElementById('coupon-banner').classList.remove('show');
+    document.getElementById('coupon-overlay').classList.remove('show');
+  }
+
+  function useCoupon() {
+    couponApplied = true;
+    // 支払い方法画面のクーポンバーも適用済みに更新
+    document.getElementById('coupon-sub').textContent = '✓ 適用中（-¥100）';
+    document.getElementById('coupon-check').textContent = '✓';
+    document.getElementById('coupon-check').style.color = '#7a6000';
+    document.querySelector('.coupon-bar').style.background = '#fff3cc';
+    hideCouponBanner();
+    goTo('screen-method');
+  }
+
+  function skipCoupon() {
+    couponApplied = false;
+    hideCouponBanner();
+    goTo('screen-method');
+  }
+
+  function selectMethod(el, name) {
+    document.querySelectorAll('.method-item').forEach(i => i.classList.remove('selected'));
+    el.classList.add('selected');
+    selectedMethod = name;
+    const btn = document.getElementById('pay-btn');
+    btn.disabled = false;
+    btn.textContent = name + 'で支払う →';
+  }
+
+  function toggleCoupon(el) {
+    couponApplied = !couponApplied;
+    const sub = document.getElementById('coupon-sub');
+    const check = document.getElementById('coupon-check');
+    if (couponApplied) {
+      sub.textContent = '✓ 適用中（-¥100）';
+      check.textContent = '✓';
+      check.style.color = '#7a6000';
+      el.style.background = '#fff3cc';
+    } else {
+      sub.textContent = 'タップして適用する';
+      check.textContent = '›';
+      check.style.color = '#a08000';
+      el.style.background = '#fff8e1';
+    }
+  }
+
+  function goToConfirm() {
+    const total = couponApplied ? '1,480' : '1,580';
+    document.getElementById('confirm-total').textContent = total;
+    document.getElementById('confirm-method').textContent = selectedMethod;
+    document.getElementById('confirm-discount').style.display = couponApplied ? 'block' : 'none';
+    document.getElementById('coupon-row').style.display = couponApplied ? 'flex' : 'none';
+    goTo('screen-confirm');
+  }
+
+  function doPay() {
+    const loading = document.getElementById('loading');
+    loading.classList.add('show');
+    setTimeout(() => {
+      loading.classList.remove('show');
+      const total = couponApplied ? '1,480' : '1,580';
+      document.getElementById('complete-method').textContent = selectedMethod;
+      document.getElementById('complete-total').textContent = total;
+      // reset
+      selectedMethod = null;
+      couponApplied = false;
+      document.querySelectorAll('.method-item').forEach(i => i.classList.remove('selected'));
+      document.getElementById('pay-btn').disabled = true;
+      document.getElementById('pay-btn').textContent = '支払い方法を選んでください';
+      document.getElementById('coupon-sub').textContent = 'タップして適用する';
+      document.getElementById('coupon-check').textContent = '›';
+      document.querySelector('.coupon-bar').style.background = '#fff8e1';
+      goTo('screen-complete');
+    }, 1800);
+  }
+</script>
+</body>
+</html>
